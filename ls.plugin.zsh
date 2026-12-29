@@ -4,10 +4,13 @@
 # https://z-shell.github.io/zsh-plugin-assessor/Zsh-Plugin-Standard
 0="${${ZERO:-${0:#$ZSH_ARGZERO}}:-${(%):-%N}}"
 0="${${(M)0:#/*}:-$PWD/$0}"
-local _DIRNAME="${0:h}"
+typeset -g _ZSH_LS_DIRNAME="${0:h}"
 
-# Remove any existing alias of ls (zero-fork check)
-(( $+aliases[ls] )) && unalias ls
+# Remove any existing aliases that would shadow our functions (zero-fork check)
+for _zsh_ls_a in ls l la ll lte; do
+  (( $+aliases[$_zsh_ls_a] )) && unalias "$_zsh_ls_a"
+done
+unset _zsh_ls_a
 
 if [[ -z "${ZSH_LS_BACKEND:-}" ]]; then
   if [[ -n "${ZSH_LS_PREFER_LS:-}" ]]; then
@@ -78,6 +81,14 @@ elif [[ "$ZSH_LS_BACKEND" == "exa" || "$ZSH_LS_BACKEND" == "eza" ]]; then
   function lte() {
     "$ZSH_LS_BACKEND" --tree "${exa_params[@]}" "$@"
   }
+
+  if (( $+functions[compdef] )); then
+    compdef ls="$ZSH_LS_BACKEND"
+    compdef l="$ZSH_LS_BACKEND"
+    compdef la="$ZSH_LS_BACKEND"
+    compdef ll="$ZSH_LS_BACKEND"
+    compdef lte="$ZSH_LS_BACKEND"
+  fi
 else
   typeset -g _ls
   _ls=(=ls)
@@ -99,9 +110,22 @@ else
 
   typeset -ga _grc=()
   if (( $+commands[rgrc] )); then
-    _grc=('rgrc' "--config=${_DIRNAME}/conf.ls")
+    typeset -g _zsh_ls_rgrc="$commands[rgrc]"
+    if [[ "$_zsh_ls_rgrc" == */mise/shims/rgrc ]]; then
+      for _cand in \
+        "$HOME/.local/share/mise/installs/github-lazywalker-rgrc/latest/rgrc" \
+        "$HOME/.local/share/mise/installs/cargo-rgrc/latest/bin/rgrc"; do
+        if [[ -x "$_cand" ]]; then
+          _zsh_ls_rgrc="$_cand"
+          break
+        fi
+      done
+      unset _cand
+    fi
+    _grc=("$_zsh_ls_rgrc" "--config=${_ZSH_LS_DIRNAME}/conf.ls")
+    unset _zsh_ls_rgrc
   elif (( $+commands[grc] )); then
-    _grc=('grc' "--config=${_DIRNAME}/conf.ls")
+    _grc=("$commands[grc]" "--config=${_ZSH_LS_DIRNAME}/conf.ls")
   fi
 
   function ls() {
